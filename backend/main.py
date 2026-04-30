@@ -1,6 +1,7 @@
 import io
 import base64
 import traceback
+import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -19,8 +20,15 @@ logger = logging.getLogger("nexus_kernel")
 
 plt.switch_backend('Agg')
 
+cors_origins_env = os.getenv("CORS_ORIGINS", "*")
+allowed_origins = (
+    ["*"]
+    if cors_origins_env.strip() == "*"
+    else [origin.strip() for origin in cors_origins_env.split(",") if origin.strip()]
+)
+
 app = FastAPI(title="Nexus Universal Kernel")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["*"], allow_headers=["*"])
 
 def clean_json(obj):
     if isinstance(obj, dict):
@@ -64,6 +72,10 @@ def detect_business_type(filename: str, target_col: str, columns):
     elif any(word in text for word in ['ecommerce', 'product', 'category', 'revenue', 'cart']):
         return "ecommerce"
     return "general"
+
+@app.get("/health")
+async def health_check():
+    return {"status": "ok"}
 
 @app.post("/analyze")
 async def universal_master_pipeline(file: UploadFile = File(...)):

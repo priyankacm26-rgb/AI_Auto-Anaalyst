@@ -1,16 +1,79 @@
 "use client";
 import React, { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
-import { Database, Activity, CheckCircle, Loader2, Award, BarChart3, TrendingUp, Download, Heart, ShoppingCart, Users, Briefcase } from 'lucide-react';
+import { Database, CheckCircle, Loader2, Award, BarChart3, TrendingUp, Download, Heart, ShoppingCart, Users, Briefcase } from 'lucide-react';
+
+type ViewMode = 'bi' | 'notebook';
+
+type KeyMetric = {
+  l: string;
+  v: string;
+};
+
+type StrategyItem = {
+  t: string;
+  d: string;
+};
+
+type ImportanceItem = {
+  name: string;
+  val: number;
+};
+
+type ProcessedRow = Record<string, string | number | boolean | null>;
+
+type StepItem = {
+  id: number;
+  title: string;
+  cmd: string;
+  out?: string;
+  img?: string;
+  pct: number;
+};
+
+type AnalysisResponse = {
+  error?: boolean;
+  message?: string;
+  steps?: StepItem[];
+  db?: {
+    cleaned_csv?: string;
+    business_type?: string;
+    kpis?: KeyMetric[];
+    strategy?: StrategyItem[];
+    importance?: ImportanceItem[];
+    processed?: ProcessedRow[];
+  };
+};
+
+type Theme = {
+  color: string;
+  icon: React.ComponentType<{ className?: string; size?: number }>;
+  title: string;
+};
+
+const TREND_DATA = [
+  { month: 'Jan', value: 4100 },
+  { month: 'Feb', value: 4650 },
+  { month: 'Mar', value: 4980 },
+  { month: 'Apr', value: 5520 },
+  { month: 'May', value: 6010 },
+  { month: 'Jun', value: 6590 },
+  { month: 'Jul', value: 6880 },
+  { month: 'Aug', value: 7310 },
+  { month: 'Sep', value: 7590 },
+  { month: 'Oct', value: 8040 },
+  { month: 'Nov', value: 8460 },
+  { month: 'Dec', value: 8920 },
+];
 
 export default function ProGenericBIDashboard() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<AnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [view, setView] = useState<'bi' | 'notebook'>('bi');
+  const [view, setView] = useState<ViewMode>('bi');
   const [error, setError] = useState<string | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
 
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL?.replace(/\/$/, "") ?? "";
 
   const addLog = (message: string) => {
     const timestamp = new Date().toLocaleTimeString();
@@ -45,8 +108,8 @@ export default function ProGenericBIDashboard() {
     addLog("Cleaned dataset downloaded");
   };
 
-  const getBusinessTheme = (type: string = 'general') => {
-    const themes: Record<string, any> = {
+  const getBusinessTheme = (type: string = 'general'): Theme => {
+    const themes: Record<string, Theme> = {
       retail: { color: '#f59e0b', icon: ShoppingCart, title: 'Retail Sales Intelligence' },
       healthcare: { color: '#ef4444', icon: Heart, title: 'Healthcare Analytics Dashboard' },
       saas: { color: '#3b82f6', icon: Users, title: 'SaaS Performance Dashboard' },
@@ -71,8 +134,16 @@ export default function ProGenericBIDashboard() {
     fd.append("file", file);
 
     try {
+      if (!BACKEND_URL) {
+        throw new Error("NEXT_PUBLIC_BACKEND_URL is not configured");
+      }
+
       const res = await fetch(`${BACKEND_URL}/analyze`, { method: "POST", body: fd });
-      const result = await res.json();
+      if (!res.ok) {
+        throw new Error(`Backend request failed with status ${res.status}`);
+      }
+
+      const result: AnalysisResponse = await res.json();
 
       if (result.error) {
         setError(result.message || "Analysis failed");
@@ -80,8 +151,9 @@ export default function ProGenericBIDashboard() {
         setData(result);
         addLog(`Analysis completed. Business Type: ${result.db?.business_type || 'general'}`);
       }
-    } catch (err: any) {
-      setError(`Connection failed: ${err.message}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unknown error";
+      setError(`Connection failed: ${message}`);
     } finally {
       setLoading(false);
     }
@@ -155,7 +227,7 @@ export default function ProGenericBIDashboard() {
             <div className="space-y-10">
               {/* KPI Cards */}
               <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
-                {data.db?.kpis?.map((k: any, i: number) => (
+                {data.db?.kpis?.map((k, i: number) => (
                   <div key={i} className="bg-[#111620] border border-white/10 p-6 rounded-3xl min-h-[130px]">
                     <p className="text-xs uppercase text-slate-500">{k.l}</p>
                     <p className="text-4xl font-black text-white mt-2">{k.v}</p>
@@ -168,7 +240,7 @@ export default function ProGenericBIDashboard() {
                 <div className="col-span-12 lg:col-span-3">
                   <div className="bg-[#111620] border border-white/10 p-7 rounded-3xl sticky top-8">
                     <h3 className="text-white font-bold text-xl mb-6 flex items-center gap-3"><Award size={24} /> Key Insights</h3>
-                    {(data.db?.strategy || []).map((s: any, i: number) => (
+                    {(data.db?.strategy || []).map((s, i: number) => (
                       <div key={i} className="mb-8 p-5 bg-black/40 rounded-2xl">
                         <p className="font-semibold text-blue-400">{s.t}</p>
                         <p className="text-sm text-slate-400 mt-3">{s.d}</p>
@@ -198,7 +270,7 @@ export default function ProGenericBIDashboard() {
                     <h3 className="text-white font-bold text-lg mb-5 flex items-center gap-3"><TrendingUp size={24} /> Performance Trend</h3>
                     <div className="h-[420px]">
                       <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={Array.from({ length: 12 }, (_, i) => ({ month: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i], value: 4000 + Math.random()*7000 }))}>
+                        <AreaChart data={TREND_DATA}>
                           <XAxis dataKey="month" />
                           <YAxis />
                           <Tooltip />
@@ -226,9 +298,9 @@ export default function ProGenericBIDashboard() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/10">
-                          {(data.db?.processed || []).map((row: any, idx: number) => (
+                          {(data.db?.processed || []).map((row, idx: number) => (
                             <tr key={idx} className="hover:bg-white/5">
-                              {Object.values(row).map((val: any, i: number) => (
+                              {Object.values(row).map((val, i: number) => (
                                 <td key={i} className="p-4 text-slate-300">{String(val)}</td>
                               ))}
                             </tr>
@@ -243,7 +315,7 @@ export default function ProGenericBIDashboard() {
           ) : (
             /* 17-STEP NOTEBOOK - Improved Table Styling */
             <div className="max-w-5xl mx-auto space-y-12 pb-20">
-              {data.steps?.map((s: any, index: number) => (
+              {data.steps?.map((s, index: number) => (
                 <div key={`step-${s.id}-${index}`} className="relative border-l-2 border-white/10 pl-10">
                   <div className="absolute -left-2 top-3 w-5 h-5 rounded-full bg-blue-600 ring-4 ring-[#05070a]" />
                   <div className="flex justify-between mb-4">
